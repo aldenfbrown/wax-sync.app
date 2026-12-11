@@ -30,19 +30,19 @@ function pitchFor(bpm: number) {
   return Number(((bpm / 120 - 1) * 100).toFixed(2));
 }
 
-function bandColor(low: number, mid: number, high: number) {
+function bandColor(low: number, mid: number, high: number, amp: number) {
   const sum = low + mid + high || 1;
-  let L = Math.pow(low / sum, 4);
-  let M = Math.pow(mid / sum, 4);
-  let H = Math.pow(high / sum, 4);
-  const n = L + M + H || 1;
-  L /= n;
-  M /= n;
-  H /= n;
-  const r = L * 232 + M * 216 + H * 238;
-  const g = L * 64 + M * 239 + H * 233;
-  const b = L * 48 + M * 100 + H * 217;
-  return `rgb(${r | 0},${g | 0},${b | 0})`;
+  const l = low / sum;
+  const m = mid / sum;
+  const h = high / sum;
+  const tilt = m * 0.5 + h;
+  const hue =
+    tilt < 0.5 ? 6 + (tilt / 0.5) * 68 : 74 + ((tilt - 0.5) / 0.5) * 124;
+  const focus = Math.max(l, m, h);
+  const sat = 58 + focus * 40;
+  const loud = Math.min(1, Math.pow(Math.max(0, amp) / 0.35, 0.65));
+  const light = 42 + loud * 28;
+  return `hsl(${Math.round(hue)} ${Math.round(sat)}% ${Math.round(light)}%)`;
 }
 
 function measure(buffer: AudioBuffer) {
@@ -193,7 +193,7 @@ export default function Home() {
             band += shape[at + 3];
             high += shape[at + 4];
           }
-          pen.fillStyle = bandColor(low, band, high);
+          pen.fillStyle = bandColor(low, band, high, (max - min) * 0.5);
           const y = mid - max * reach;
           pen.fillRect(x, y, 1, Math.max(1, (max - min) * reach));
         }
@@ -290,7 +290,7 @@ export default function Home() {
     }
     if (decoded.current && !peaks.current)
       peaks.current = measure(decoded.current);
-    if (!audio.current || audio.current.state === "closed") return null;
+    if (!audio.current || audio.current.state === "suspended") return null;
     return audio.current;
   }
 
@@ -467,7 +467,8 @@ export default function Home() {
         <p>
           Both decks play I Feel for You. Start or stop each deck on its own.
           Each waveform shows eight seconds around that deck&apos;s playhead.
-          Reds are lows, green is the midrange, and pale columns are highs. Each
+          Reds are lows, green is the midrange, and blues are highs, brighter
+          where the sound is louder. Each
           deck has its own pitch fader. Normal speed reads as 120 BPM. Deck B
           starts at its own tempo. Adjust either fader until the beats stop
           drifting. Nudge a playing deck slower or faster to line the beats up.
@@ -568,7 +569,7 @@ export default function Home() {
                       aria-label={`Reload deck ${d} back to the start`}
                       onClick={() => reloadDeck(i)}
                     >
-                      Reload
+                      {`↺ Reload`}
                     </button>
                   </div>
                 </div>
