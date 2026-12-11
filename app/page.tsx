@@ -23,23 +23,26 @@ const lessons = [
   ],
 ];
 const track =
-  "/tracks/" +
-  encodeURIComponent("chaka khan - i feel for you.mp3");
+  "/tracks/" + encodeURIComponent("chaka khan - i feel for you.mp3");
 const windowSec = 8;
 
-function bandColor(low: number, mid: number, high: number) {
+function pitchFor(bpm: number) {
+  return Number(((bpm / 120 - 1) * 100).toFixed(2));
+}
+
+function bandColor(low: number, mid: number, high: number, amp: number) {
   const sum = low + mid + high || 1;
-  let L = Math.pow(low / sum, 4);
-  let M = Math.pow(mid / sum, 4);
-  let H = Math.pow(high / sum, 4);
-  const n = L + M + H || 1;
-  L /= n;
-  M /= n;
-  H /= n;
-  const r = L * 232 + M * 216 + H * 238;
-  const g = L * 64 + M * 239 + H * 233;
-  const b = L * 48 + M * 100 + H * 217;
-  return `rgb(${r | 0},${g | 0},${b | 0})`;
+  const l = low / sum;
+  const m = mid / sum;
+  const h = high / sum;
+  const tilt = m * 0.5 + h;
+  const hue =
+    tilt < 0.5 ? 6 + (tilt / 0.5) * 68 : 74 + ((tilt - 0.5) / 0.5) * 124;
+  const focus = Math.max(l, m, h);
+  const sat = 58 + focus * 40;
+  const loud = Math.min(1, Math.pow(Math.max(0, amp) / 0.35, 0.65));
+  const light = 42 + loud * 28;
+  return `hsl(${Math.round(hue)} ${Math.round(sat)}% ${Math.round(light)}%)`;
 }
 
 function measure(buffer: AudioBuffer) {
@@ -105,8 +108,7 @@ function measure(buffer: AudioBuffer) {
   return out;
 }
 export default function Home() {
-  const [pitch, P] = useState([0, 0]),
-    [base, B] = useState(124),
+  const [pitch, P] = useState([0, pitchFor(124)]),
     [live, setLive] = useState([false, false]),
     [arming, setArming] = useState([false, false]),
     [blind, H] = useState(false),
@@ -119,10 +121,11 @@ export default function Home() {
     decoded = useRef<AudioBuffer | null>(null),
     loadingPromise = useRef<Promise<AudioBuffer> | null>(null),
     sources = useRef<(AudioBufferSourceNode | null)[]>([null, null]),
-    anchor = useRef<({ time: number; offset: number; rate: number } | null)[]>(
-      [null, null]
-    ),
-    settings = useRef({ pitch, base }),
+    anchor = useRef<({ time: number; offset: number; rate: number } | null)[]>([
+      null,
+      null,
+    ]),
+    settings = useRef({ pitch }),
     running = useRef([false, false]),
     wants = useRef([false, false]),
     ran = useRef([false, false]),
@@ -132,12 +135,10 @@ export default function Home() {
     heads = useRef([0, 0]);
   const bindWave = useRef<((node: HTMLCanvasElement | null) => void)[]>([]);
   if (bindWave.current.length === 0)
-    bindWave.current = [0, 1].map(
-      (i) => (node: HTMLCanvasElement | null) => {
-        waves.current[i] = node;
-      }
-    );
-  settings.current = { pitch, base };
+    bindWave.current = [0, 1].map((i) => (node: HTMLCanvasElement | null) => {
+      waves.current[i] = node;
+    });
+  settings.current = { pitch };
 
   function paint(progress: number[]) {
     heads.current = progress;
@@ -173,7 +174,7 @@ export default function Home() {
         const origin = seen ? progress[i] * duration - windowSec / 2 : 0;
         for (let x = 0; x < width; x++) {
           const t0 = origin + (x / width) * windowSec;
-          const steps = Math.max(1, Math.ceil((windowSec / width) / 0.01));
+          const steps = Math.max(1, Math.ceil(windowSec / width / 0.01));
           let min = 0;
           let max = 0;
           let low = 0;
@@ -192,7 +193,7 @@ export default function Home() {
             band += shape[at + 3];
             high += shape[at + 4];
           }
-          pen.fillStyle = bandColor(low, band, high);
+          pen.fillStyle = bandColor(low, band, high, (max - min) * 0.5);
           const y = mid - max * reach;
           pen.fillRect(x, y, 1, Math.max(1, (max - min) * reach));
         }
@@ -203,9 +204,8 @@ export default function Home() {
   }
 
   function bpmFor(i: number) {
-    const { pitch, base } = settings.current;
-    if (i === 0) return 120 * (1 + pitch[0] / 100);
-    return base * (1 + pitch[1] / 100);
+    const { pitch } = settings.current;
+    return 120 * (1 + pitch[i] / 100);
   }
 
   function rateFor(i: number) {
@@ -288,8 +288,9 @@ export default function Home() {
         throw e;
       }
     }
-    if (decoded.current && !peaks.current) peaks.current = measure(decoded.current);
-    if (!audio.current || audio.current.state === "closed") return null;
+    if (decoded.current && !peaks.current)
+      peaks.current = measure(decoded.current);
+    if (!audio.current || audio.current.state === "suspended") return null;
     return audio.current;
   }
 
@@ -357,9 +358,7 @@ export default function Home() {
       }
       const at = [0, 1].map((i) => wrap(place(i)));
       F(at.map((t) => (t % 0.5) / 0.5));
-      paint(
-        at.map((t) => t / (decoded.current?.duration || 1))
-      );
+      paint(at.map((t) => t / (decoded.current?.duration || 1)));
     }, 25);
     paint([0, 0]);
     const onResize = () => paint(heads.current);
@@ -371,12 +370,12 @@ export default function Home() {
     };
   }, []);
 
-  function nudge(delta: number) {
-    if (running.current[1] && audio.current)
-      spin(1, place(1) - delta * rateFor(1));
+  function nudge(i: number, delta: number) {
+    if (running.current[i] && audio.current)
+      spin(i, place(i) - delta * rateFor(i));
   }
 
-  function resetDeck(i: number) {
+  function reloadDeck(i: number) {
     held.current[i] = 0;
     if (running.current[i] && audio.current && decoded.current) spin(i, 0);
     const duration = decoded.current?.duration || 1;
@@ -468,11 +467,12 @@ export default function Home() {
         <p>
           Both decks play I Feel for You. Start or stop each deck on its own.
           Each waveform shows eight seconds around that deck&apos;s playhead.
-          Reds are lows, green is the midrange, and pale columns are highs.
-          Each deck has its own pitch fader. Normal speed reads as 120 BPM.
-          Deck B starts at its own tempo. Adjust either fader until the beats
-          stop drifting. Use headphones to distinguish the left and right
-          channels.
+          Reds are lows, green is the midrange, and blues are highs, brighter
+          where the sound is louder. Each
+          deck has its own pitch fader. Normal speed reads as 120 BPM. Deck B
+          starts at its own tempo. Adjust either fader until the beats stop
+          drifting. Nudge a playing deck slower or faster to line the beats up.
+          Use headphones to distinguish the left and right channels.
         </p>
         <div className="console">
           <div className="toolbar">
@@ -481,10 +481,10 @@ export default function Home() {
             </button>
             <button
               onClick={() => {
-                B(
-                  [116, 118, 122, 124, 126, 128][Math.floor(Math.random() * 6)]
-                );
-                P([0, 0]);
+                const bpm = [116, 118, 122, 124, 126, 128][
+                  Math.floor(Math.random() * 6)
+                ];
+                P([0, pitchFor(bpm)]);
               }}
             >
               New challenge
@@ -495,75 +495,93 @@ export default function Home() {
             {["A", "B"].map((d, i) => (
               <div className="deck" key={d}>
                 <div className="deckmain">
-                <div className="decktop">
-                  DECK {d}
-                  <span>{i ? "INCOMING" : "MASTER"}</span>
-                </div>
-                <div className="platter">
-                  <div
-                    className="vinyl"
-                    style={{
-                      transform: `rotate(${phase[i] * 360}deg)`,
-                    }}
-                  >
+                  <div className="decktop">DECK {d}</div>
+                  <canvas
+                    ref={bindWave.current[i]}
+                    className="wave"
+                    role="img"
+                    aria-label={`Deck ${d} waveform`}
+                  />
+
+                  <div className="nudge">
+                    <button
+                      type="button"
+                      disabled={!live[i]}
+                      aria-label={`Nudge deck ${d} slower`}
+                      onClick={() => nudge(i, 0.025)}
+                    >
+                      − Slower
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!live[i]}
+                      aria-label={`Nudge deck ${d} faster`}
+                      onClick={() => nudge(i, -0.025)}
+                    >
+                      + Faster
+                    </button>
+                  </div>
+                  <div className="platter">
                     <div className="label">
-                      {d}
-                      <br />
-                      33⅓
+                      <div className="label-content-pitch">
+                        {pitch[i] > 0 ? "+" : ""}
+                        {pitch[i].toFixed(2)}%
+                        <div className="label-content-value">PITCH CONTROL</div>
+                      </div>
+                      <div className="label-content-bpm">
+                        {blind
+                          ? "--.-"
+                          : (120 * (1 + pitch[i] / 100)).toFixed(1)}
+                        <div className="label-content-value">BPM</div>
+                      </div>
                     </div>
+                    <div
+                      className="vinyl"
+                      style={{
+                        transform: `rotate(${phase[i] * 360}deg)`,
+                      }}
+                    ></div>
+                  </div>
+                  {/* commented out because we don't need to display the BPM here
+                    <div className="display">
+                    {blind
+                      ? "--.-"
+                      : (120 * (1 + pitch[i] / 100)).toFixed(1)}{" "}
+                    BPM
+                  </div> */}
+                  <div className="deckplay-container">
+                    <button
+                      className="deckplay"
+                      disabled={arming[i] && !live[i]}
+                      aria-label={`${live[i] ? "Stop" : "Start"} deck ${d}`}
+                      onClick={() =>
+                        live[i] ? stopDeck(i) : void startDeck(i)
+                      }
+                    >
+                      {arming[i] && !live[i]
+                        ? "Decoding…"
+                        : live[i]
+                        ? "■ Stop"
+                        : "▶ Start"}
+                    </button>
+                    <button
+                      className="deckplay"
+                      aria-label={`Reload deck ${d} back to the start`}
+                      onClick={() => reloadDeck(i)}
+                    >
+                      {`↺ Reload`}
+                    </button>
                   </div>
                 </div>
-                <canvas
-                  ref={bindWave.current[i]}
-                  className="wave"
-                  role="img"
-                  aria-label={`Deck ${d} waveform`}
-                />
-                <div className="display">
-                  {blind
-                    ? "--.-"
-                    : (
-                        i
-                          ? base * (1 + pitch[1] / 100)
-                          : 120 * (1 + pitch[0] / 100)
-                      ).toFixed(1)}{" "}
-                  BPM
-                </div>
-                <button
-                  className="deckplay"
-                  disabled={arming[i] && !live[i]}
-                  aria-label={`${live[i] ? "Stop" : "Start"} deck ${d}`}
-                  onClick={() => (live[i] ? stopDeck(i) : void startDeck(i))}
-                >
-                  {arming[i] && !live[i]
-                    ? "Decoding…"
-                    : live[i]
-                      ? "■ Stop"
-                      : "▶ Start"}
-                </button>
-                <button
-                  className="deckplay"
-                  aria-label={`Restart deck ${d} from the beginning`}
-                  onClick={() => resetDeck(i)}
-                >
-                  Reset
-                </button>
-                </div>
                 <div className="pitch">
-                  <label htmlFor={`pitch-${d}`}>
-                    PITCH
-                    <strong>
-                      {pitch[i] > 0 ? "+" : ""}
-                      {pitch[i].toFixed(2)}%
-                    </strong>
-                  </label>
+                  <label htmlFor={`pitch-${d}`}>PITCH</label>
                   <span>−8%</span>
                   <input
                     id={`pitch-${d}`}
                     type="range"
                     min="-8"
                     max="8"
-                    step=".05"
+                    step=".01"
                     aria-orientation="vertical"
                     value={pitch[i]}
                     onChange={(e) => {
@@ -579,30 +597,22 @@ export default function Home() {
                       P((old) => old.map((p, n) => (n === i ? 0 : p)))
                     }
                   >
-                    Center
+                    0%
                   </button>
                 </div>
               </div>
             ))}
           </div>
           <div className="controls">
-            <div className="toolbar">
-              <button disabled={!live[1]} onClick={() => nudge(0.025)}>
-                − Nudge slower
-              </button>
-              <button disabled={!live[1]} onClick={() => nudge(-0.025)}>
-                + Nudge faster
-              </button>
-            </div>
             {!blind && (
               <p aria-live="polite">
                 Tempo difference:{" "}
                 {Math.abs(
-                  base * (1 + pitch[1] / 100) - 120 * (1 + pitch[0] / 100)
+                  120 * (1 + pitch[1] / 100) - 120 * (1 + pitch[0] / 100)
                 ).toFixed(2)}{" "}
                 BPM.{" "}
                 {Math.abs(
-                  base * (1 + pitch[1] / 100) - 120 * (1 + pitch[0] / 100)
+                  120 * (1 + pitch[1] / 100) - 120 * (1 + pitch[0] / 100)
                 ) < 0.15
                   ? "Tempos are close. Listen for phase alignment."
                   : "Keep adjusting pitch."}
