@@ -30,6 +30,31 @@ function pitchFor(bpm: number) {
   return Number(((bpm / 120 - 1) * 100).toFixed(2));
 }
 
+function knobTurn(value: number, min = 0, max = 100) {
+  return -135 + ((value - min) / (max - min)) * 270;
+}
+
+function eqDb(percent: number) {
+  return -36 + (percent / 100) * 42;
+}
+
+function makeStrip(ctx: AudioContext, master: GainNode) {
+  const low = ctx.createBiquadFilter();
+  low.type = "lowshelf";
+  low.frequency.value = 220;
+  const mid = ctx.createBiquadFilter();
+  mid.type = "peaking";
+  mid.frequency.value = 1000;
+  mid.Q.value = 0.7;
+  const high = ctx.createBiquadFilter();
+  high.type = "highshelf";
+  high.frequency.value = 3500;
+  const fader = ctx.createGain();
+  const cross = ctx.createGain();
+  low.connect(mid).connect(high).connect(fader).connect(cross).connect(master);
+  return { low, mid, high, fader, cross };
+}
+
 function bandColor(low: number, mid: number, high: number, amp: number) {
   const sum = low + mid + high || 1;
   const l = low / sum;
@@ -115,7 +140,13 @@ export default function Home() {
     [step, T] = useState(0),
     [done, D] = useState<number[]>([]),
     [phase, F] = useState([0, 0]),
-    [fault, setFault] = useState("");
+    [fault, setFault] = useState(""),
+    [eq, setEq] = useState([
+      [50, 50, 50],
+      [50, 50, 50],
+    ]),
+    [level, setLevel] = useState([50, 50]),
+    [cross, setCross] = useState(50);
 
   const audio = useRef<AudioContext | null>(null),
     decoded = useRef<AudioBuffer | null>(null),
@@ -128,11 +159,28 @@ export default function Home() {
     settings = useRef({ pitch }),
     running = useRef([false, false]),
     wants = useRef([false, false]),
-    ran = useRef([false, false]),
     held = useRef([0, 0]),
     peaks = useRef<Float32Array | null>(null),
     waves = useRef<(HTMLCanvasElement | null)[]>([null, null]),
-    heads = useRef([0, 0]);
+    heads = useRef([0, 0]),
+    bus = useRef<GainNode | null>(null),
+    strips = useRef<
+      ({
+        low: BiquadFilterNode;
+        mid: BiquadFilterNode;
+        high: BiquadFilterNode;
+        fader: GainNode;
+        cross: GainNode;
+      } | null)[]
+    >([null, null]),
+    mix = useRef({
+      eq: [
+        [50, 50, 50],
+        [50, 50, 50],
+      ],
+      level: [0.5, 0.5],
+      cross: 0.5,
+    });
   const bindWave = useRef<((node: HTMLCanvasElement | null) => void)[]>([]);
   if (bindWave.current.length === 0)
     bindWave.current = [0, 1].map((i) => (node: HTMLCanvasElement | null) => {
@@ -167,13 +215,13 @@ export default function Home() {
       pen.moveTo(0, mid);
       pen.lineTo(width, mid);
       pen.stroke();
-      const seen = ran.current[i];
-      const head = seen ? width / 2 : 0;
+      const head = width / 2;
       if (shape && count) {
         const reach = mid - 4;
-        const origin = seen ? progress[i] * duration - windowSec / 2 : 0;
+        const origin = progress[i] * duration - windowSec / 2;
         for (let x = 0; x < width; x++) {
           const t0 = origin + (x / width) * windowSec;
+          if (t0 < 0) continue;
           const steps = Math.max(1, Math.ceil(windowSec / width / 0.01));
           let min = 0;
           let max = 0;
@@ -239,19 +287,50 @@ export default function Home() {
     }
     const rate = rateFor(i);
     const src = ctx.createBufferSource();
-    const gain = ctx.createGain();
-    const pan = ctx.createStereoPanner();
     src.buffer = buffer;
     src.loop = true;
     src.playbackRate.value = rate;
-    gain.gain.value = 0.7;
-    pan.pan.value = i === 0 ? -0.65 : 0.65;
-    src.connect(gain).connect(pan).connect(ctx.destination);
+    ensureMixer(ctx);
+    const strip = strips.current[i];
+    if (!strip) return;
+    src.connect(strip.low);
     const at = wrap(offset);
     const when = ctx.currentTime;
     src.start(when, at);
     sources.current[i] = src;
     anchor.current[i] = { time: when, offset: at, rate };
+  }
+
+  function applyMix() {
+    const ctx = audio.current;
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const x = mix.current.cross;
+    const gainA = Math.cos(x * Math.PI * 0.5);
+    const gainB = Math.sin(x * Math.PI * 0.5);
+    strips.current.forEach((strip, i) => {
+      if (!strip) return;
+      const [hi, midBand, low] = mix.current.eq[i];
+      strip.high.gain.setTargetAtTime(eqDb(hi), now, 0.02);
+      strip.mid.gain.setTargetAtTime(eqDb(midBand), now, 0.02);
+      strip.low.gain.setTargetAtTime(eqDb(low), now, 0.02);
+      strip.fader.gain.setTargetAtTime(mix.current.level[i] * 0.85, now, 0.015);
+      strip.cross.gain.setTargetAtTime(i === 0 ? gainA : gainB, now, 0.015);
+    });
+  }
+
+  function ensureMixer(ctx: AudioContext) {
+    const existing = strips.current[0];
+    if (existing && existing.low.context === ctx) {
+      applyMix();
+      return;
+    }
+    const master = ctx.createGain();
+    master.gain.value = 0.9;
+    master.connect(ctx.destination);
+    bus.current = master;
+    strips.current = [makeStrip(ctx, master), makeStrip(ctx, master)];
+    applyMix();
   }
 
   function publish() {
@@ -267,30 +346,50 @@ export default function Home() {
     }
   }
 
+  function loadTrack() {
+    if (decoded.current) return Promise.resolve(decoded.current);
+    if (!loadingPromise.current) {
+      loadingPromise.current = (async () => {
+        const res = await fetch(track);
+        if (!res.ok) throw new Error("Track failed to load");
+        const bytes = await res.arrayBuffer();
+        const copy = bytes.slice(0);
+        try {
+          return await new OfflineAudioContext(1, 1, 44100).decodeAudioData(
+            bytes
+          );
+        } catch {
+          const ctx = new AudioContext();
+          try {
+            return await ctx.decodeAudioData(copy);
+          } finally {
+            void ctx.close();
+          }
+        }
+      })().then(
+        (buffer) => {
+          decoded.current = buffer;
+          if (!peaks.current) peaks.current = measure(buffer);
+          return buffer;
+        },
+        (error) => {
+          loadingPromise.current = null;
+          throw error;
+        }
+      );
+    }
+    return loadingPromise.current;
+  }
+
   async function ready() {
     if (!audio.current || audio.current.state === "closed")
       audio.current = new AudioContext();
     const ctx = audio.current;
     await ctx.resume();
     if (!audio.current || audio.current.state === "closed") return null;
-    if (!decoded.current) {
-      if (!loadingPromise.current) {
-        loadingPromise.current = (async () => {
-          const res = await fetch(track);
-          if (!res.ok) throw new Error("Track failed to load");
-          return ctx.decodeAudioData(await res.arrayBuffer());
-        })();
-      }
-      try {
-        decoded.current = await loadingPromise.current;
-      } catch (e) {
-        loadingPromise.current = null;
-        throw e;
-      }
-    }
-    if (decoded.current && !peaks.current)
-      peaks.current = measure(decoded.current);
+    await loadTrack();
     if (!audio.current || audio.current.state === "suspended") return null;
+    ensureMixer(audio.current);
     return audio.current;
   }
 
@@ -327,7 +426,6 @@ export default function Home() {
       if (!wants.current[i] || !ctx || audio.current !== ctx) return;
       spin(i, held.current[i]);
       running.current[i] = true;
-      ran.current[i] = true;
     } catch (e) {
       if (wants.current[i])
         setFault(e instanceof Error ? e.message : "Could not decode the track");
@@ -361,9 +459,23 @@ export default function Home() {
       paint(at.map((t) => t / (decoded.current?.duration || 1)));
     }, 25);
     paint([0, 0]);
+    let stop = false;
+    void loadTrack()
+      .then(() => {
+        if (stop) return;
+        paint([0, 0]);
+        requestAnimationFrame(() => {
+          if (!stop) paint([0, 0]);
+        });
+      })
+      .catch((e) => {
+        if (!stop)
+          setFault(e instanceof Error ? e.message : "Could not decode the track");
+      });
     const onResize = () => paint(heads.current);
     window.addEventListener("resize", onResize);
     return () => {
+      stop = true;
       clearInterval(timer);
       window.removeEventListener("resize", onResize);
       if (audio.current) void audio.current.close();
@@ -468,11 +580,10 @@ export default function Home() {
           Both decks play I Feel for You. Start or stop each deck on its own.
           Each waveform shows eight seconds around that deck&apos;s playhead.
           Reds are lows, green is the midrange, and blues are highs, brighter
-          where the sound is louder. Each
-          deck has its own pitch fader. Normal speed reads as 120 BPM. Deck B
-          starts at its own tempo. Adjust either fader until the beats stop
-          drifting. Nudge a playing deck slower or faster to line the beats up.
-          Use headphones to distinguish the left and right channels.
+          where the sound is louder. Normal speed reads as 120 BPM. Deck B
+          starts at its own tempo. Adjust either deck's pitch fader until the
+          beats stop drifting. Nudge a playing deck slower or faster to line the
+          beats up. Blend them with EQ, channel level, and the crossfader.
         </p>
         <div className="console">
           <div className="toolbar">
@@ -583,6 +694,7 @@ export default function Home() {
                     max="8"
                     step=".01"
                     aria-orientation="vertical"
+                    aria-label={`Deck ${d} pitch`}
                     value={pitch[i]}
                     onChange={(e) => {
                       const value = Number(e.target.value);
@@ -602,6 +714,106 @@ export default function Home() {
                 </div>
               </div>
             ))}
+          </div>
+          <div className="mixer">
+            {([0, 1] as const).map((slot) => (
+              <div className="strip" key={slot}>
+                <div className="stripbody">
+                  <div className="eqs">
+                    {["HI", "MID", "LOW"].map((name, band) => (
+                      <label className={`eq ${band}`} key={name}>
+                        {name}
+                        <span className="knob">
+                          <span
+                            className="knobmark"
+                            style={{
+                              transform: `rotate(${knobTurn(
+                                eq[slot][band]
+                              )}deg)`,
+                            }}
+                          />
+                          <input
+                            type="range"
+                            min="0"
+                            max="100"
+                            step="1"
+                            aria-label={`Deck ${
+                              slot === 0 ? "A" : "B"
+                            } ${name} EQ`}
+                            value={eq[slot][band]}
+                            onChange={(e) => {
+                              const value = Number(e.target.value);
+                              setEq((old) =>
+                                old.map((row, n) =>
+                                  n === slot
+                                    ? row.map((v, b) =>
+                                        b === band ? value : v
+                                      )
+                                    : row
+                                )
+                              );
+                              mix.current.eq[slot][band] = value;
+                              applyMix();
+                            }}
+                          />
+                        </span>
+                        <span className="eq-value">{eq[slot][band]}%</span>
+                      </label>
+                    ))}
+                  </div>
+                  <label className="chlevel">
+                    GAIN
+                    <span className="knob">
+                      <span
+                        className="knobmark"
+                        style={{
+                          transform: `rotate(${knobTurn(level[slot])}deg)`,
+                        }}
+                      />
+                      <input
+                        type="range"
+                        min="0"
+                        max="100"
+                        step="1"
+                        aria-label={`Deck ${slot === 0 ? "A" : "B"} level`}
+                        value={level[slot]}
+                        onChange={(e) => {
+                          const value = Number(e.target.value);
+                          setLevel((old) =>
+                            old.map((v, n) => (n === slot ? value : v))
+                          );
+                          mix.current.level[slot] = value / 100;
+                          applyMix();
+                        }}
+                      />
+                    </span>
+                    <span>{level[slot]}%</span>
+                  </label>
+                </div>
+              </div>
+            ))}
+            <div className="cross">
+              <div className="crossrow">
+                <span>A</span>
+                <input
+                  id="cross"
+                  type="range"
+                  min="0"
+                  max="100"
+                  step="1"
+                  value={cross}
+                  aria-label="Crossfader"
+                  onChange={(e) => {
+                    const value = Number(e.target.value);
+                    setCross(value);
+                    mix.current.cross = value / 100;
+                    applyMix();
+                  }}
+                />
+                <span>B</span>
+              </div>
+              <label htmlFor="cross">CROSSFADER</label>
+            </div>
           </div>
           <div className="controls">
             {!blind && (
