@@ -500,16 +500,18 @@ export default function Home() {
   return (
     <main>
       <nav>
-        <a href="#">
-          WAX<span>/</span>SYNC <small>ANALOG DJ SCHOOL</small>
-        </a>
+        <h2>
+          <a href="#">
+            WAX <span>/</span> SYNC
+          </a>
+        </h2>
         <a href="#lab">Practice lab ↗</a>
       </nav>
       <header>
         <div>
           <p className="kicker">SIDE A / THE FUNDAMENTALS</p>
           <h1>
-            Two records.
+            One record.
             <br />
             One <em>rhythm.</em>
           </h1>
@@ -578,7 +580,7 @@ export default function Home() {
         <p className="kicker">SIDE B / INTERACTIVE TRAINING</p>
         <h2>Train your ears.</h2>
         <p>
-          Both decks play I Feel for You. Start or stop each deck on its own.
+          Both decks play the same track. Start or stop each deck on its own.
           Each waveform shows eight seconds around that deck&apos;s playhead.
           Reds are lows, green is the midrange, and blues are highs, brighter
           where the sound is louder. Normal speed reads as 120 BPM. Deck B
