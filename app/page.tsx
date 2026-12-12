@@ -470,7 +470,9 @@ export default function Home() {
       })
       .catch((e) => {
         if (!stop)
-          setFault(e instanceof Error ? e.message : "Could not decode the track");
+          setFault(
+            e instanceof Error ? e.message : "Could not decode the track"
+          );
       });
     const onResize = () => paint(heads.current);
     window.addEventListener("resize", onResize);
@@ -725,44 +727,44 @@ export default function Home() {
                     {[2, 1, 0].map((band) => {
                       const name = ["HI", "MID", "LOW"][band];
                       return (
-                      <label className={`eq ${band}`} key={name}>
-                        {name}
-                        <span className="knob">
-                          <span
-                            className="knobmark"
-                            style={{
-                              transform: `rotate(${knobTurn(
-                                eq[slot][band]
-                              )}deg)`,
-                            }}
-                          />
-                          <input
-                            type="range"
-                            min="0"
-                            max="100"
-                            step="1"
-                            aria-label={`Deck ${
-                              slot === 0 ? "A" : "B"
-                            } ${name} EQ`}
-                            value={eq[slot][band]}
-                            onChange={(e) => {
-                              const value = Number(e.target.value);
-                              setEq((old) =>
-                                old.map((row, n) =>
-                                  n === slot
-                                    ? row.map((v, b) =>
-                                        b === band ? value : v
-                                      )
-                                    : row
-                                )
-                              );
-                              mix.current.eq[slot][band] = value;
-                              applyMix();
-                            }}
-                          />
-                        </span>
-                        <span className="eq-value">{eq[slot][band]}%</span>
-                      </label>
+                        <label className={`eq ${band}`} key={name}>
+                          {name}
+                          <span className="knob">
+                            <span
+                              className="knobmark"
+                              style={{
+                                transform: `rotate(${knobTurn(
+                                  eq[slot][band]
+                                )}deg)`,
+                              }}
+                            />
+                            <input
+                              type="range"
+                              min="0"
+                              max="100"
+                              step="1"
+                              aria-label={`Deck ${
+                                slot === 0 ? "A" : "B"
+                              } ${name} EQ`}
+                              value={eq[slot][band]}
+                              onChange={(e) => {
+                                const value = Number(e.target.value);
+                                setEq((old) =>
+                                  old.map((row, n) =>
+                                    n === slot
+                                      ? row.map((v, b) =>
+                                          b === band ? value : v
+                                        )
+                                      : row
+                                  )
+                                );
+                                mix.current.eq[slot][band] = value;
+                                applyMix();
+                              }}
+                            />
+                          </span>
+                          <span className="eq-value">{eq[slot][band]}%</span>
+                        </label>
                       );
                     })}
                   </div>
