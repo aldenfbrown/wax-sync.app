@@ -716,8 +716,10 @@ export default function Home() {
             ))}
           </div>
           <div className="mixer">
+            <div className="faceplate">PMC-250</div>
             {([0, 1] as const).map((slot) => (
               <div className="strip" key={slot}>
+                <div className="pgm">{slot === 0 ? "PGM 1" : "PGM 2"}</div>
                 <div className="stripbody">
                   <div className="eqs">
                     {[2, 1, 0].map((band) => {
@@ -796,6 +798,7 @@ export default function Home() {
               </div>
             ))}
             <div className="cross">
+              <label htmlFor="cross">CROSS FADER</label>
               <div className="crossrow">
                 <span>A</span>
                 <input
@@ -815,7 +818,6 @@ export default function Home() {
                 />
                 <span>B</span>
               </div>
-              <label htmlFor="cross">CROSSFADER</label>
             </div>
           </div>
           <div className="controls">
