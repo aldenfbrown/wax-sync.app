@@ -525,7 +525,7 @@ export default function Home() {
         </div>
         <div className="sleeve" aria-hidden="true">
           <img
-            src="/images/chaka-khan-i-feel-for-you.jpg"
+            src="/images/chaka-khan-I-feel-for-you.jpg"
             alt="Chaka Khan I Feel for You"
             width="100%"
             height="100%"
