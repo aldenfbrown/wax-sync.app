@@ -522,13 +522,12 @@ export default function Home() {
           </a>
         </div>
         <div className="sleeve" aria-hidden="true">
-          <div className="vinyl">
-            <div className="label">
-              33⅓
-              <br />
-              WAX / SYNC
-            </div>
-          </div>
+          <img
+            src="/images/chaka-khan-i-feel-for-you.jpg"
+            alt="Chaka Khan I Feel for You"
+            width="100%"
+            height="100%"
+          />
           <div className="sleeveText">
             THE ART OF
             <br />
