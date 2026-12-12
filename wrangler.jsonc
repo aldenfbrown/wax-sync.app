@@ -1,0 +1,15 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "wax-sync-app",
+  "compatibility_date": "2026-12-07",
+  "build": {
+    "command": "npx next build",
+    "watch_dir": ["app", "public"]
+  },
+  "assets": {
+    "directory": "./out",
+    "not_found_handling": "404-page"
+  },
+  "observability": { "enabled": true },
+  "previews": {}
+}
