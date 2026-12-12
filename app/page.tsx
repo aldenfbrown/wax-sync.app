@@ -497,6 +497,36 @@ export default function Home() {
     F(at.map((t) => (t % 0.5) / 0.5));
     if (peaks.current) paint(at.map((t) => t / duration));
   }
+  function gainKnob(slot: 0 | 1) {
+    return (
+      <label className="chlevel">
+        GAIN
+        <span className="knob">
+          <span
+            className="knobmark"
+            style={{
+              transform: `rotate(${knobTurn(level[slot])}deg)`,
+            }}
+          />
+          <input
+            type="range"
+            min="0"
+            max="100"
+            step="1"
+            aria-label={`Deck ${slot === 0 ? "A" : "B"} level`}
+            value={level[slot]}
+            onChange={(e) => {
+              const value = Number(e.target.value);
+              setLevel((old) => old.map((v, n) => (n === slot ? value : v)));
+              mix.current.level[slot] = value / 100;
+              applyMix();
+            }}
+          />
+        </span>
+        <span>{level[slot]}%</span>
+      </label>
+    );
+  }
   return (
     <main>
       <nav>
@@ -616,23 +646,24 @@ export default function Home() {
                     role="img"
                     aria-label={`Deck ${d} waveform`}
                   />
-
-                  <div className="nudge">
+                  <div className="deckplay-container">
                     <button
                       type="button"
+                      className="deckplay nudge-slower"
                       disabled={!live[i]}
                       aria-label={`Nudge deck ${d} slower`}
                       onClick={() => nudge(i, 0.025)}
                     >
-                      − Slower
+                      −
                     </button>
                     <button
                       type="button"
+                      className="deckplay nudge-faster"
                       disabled={!live[i]}
                       aria-label={`Nudge deck ${d} faster`}
                       onClick={() => nudge(i, -0.025)}
                     >
-                      + Faster
+                      +
                     </button>
                   </div>
                   <div className="platter">
@@ -656,13 +687,6 @@ export default function Home() {
                       }}
                     ></div>
                   </div>
-                  {/* commented out because we don't need to display the BPM here
-                    <div className="display">
-                    {blind
-                      ? "--.-"
-                      : (120 * (1 + pitch[i] / 100)).toFixed(1)}{" "}
-                    BPM
-                  </div> */}
                   <div className="deckplay-container">
                     <button
                       className="deckplay"
@@ -675,15 +699,15 @@ export default function Home() {
                       {arming[i] && !live[i]
                         ? "Decoding…"
                         : live[i]
-                        ? "■ Stop"
-                        : "▶ Start"}
+                        ? "■ STOP"
+                        : "▶ PLAY"}
                     </button>
                     <button
                       className="deckplay"
                       aria-label={`Reload deck ${d} back to the start`}
                       onClick={() => reloadDeck(i)}
                     >
-                      {`↺ Reload`}
+                      {`↺ RELOAD`}
                     </button>
                   </div>
                 </div>
@@ -719,11 +743,9 @@ export default function Home() {
             ))}
           </div>
           <div className="mixer">
-            <div className="faceplate">PMC-250</div>
-            {([0, 1] as const).map((slot) => (
-              <div className="strip" key={slot}>
-                <div className="pgm">{slot === 0 ? "PGM 1" : "PGM 2"}</div>
-                <div className="stripbody">
+            <div className="channels">
+              {([0, 1] as const).map((slot) => (
+                <div className="strip" key={slot}>
                   <div className="eqs">
                     {[2, 1, 0].map((band) => {
                       const name = ["HI", "MID", "LOW"][band];
@@ -769,58 +791,34 @@ export default function Home() {
                       );
                     })}
                   </div>
-                  <label className="chlevel">
-                    GAIN
-                    <span className="knob">
-                      <span
-                        className="knobmark"
-                        style={{
-                          transform: `rotate(${knobTurn(level[slot])}deg)`,
-                        }}
-                      />
-                      <input
-                        type="range"
-                        min="0"
-                        max="100"
-                        step="1"
-                        aria-label={`Deck ${slot === 0 ? "A" : "B"} level`}
-                        value={level[slot]}
-                        onChange={(e) => {
-                          const value = Number(e.target.value);
-                          setLevel((old) =>
-                            old.map((v, n) => (n === slot ? value : v))
-                          );
-                          mix.current.level[slot] = value / 100;
-                          applyMix();
-                        }}
-                      />
-                    </span>
-                    <span>{level[slot]}%</span>
-                  </label>
+                </div>
+              ))}
+            </div>
+            <div className="levels">
+              {gainKnob(0)}
+              <div className="cross">
+                <label htmlFor="cross">CROSS FADER</label>
+                <div className="crossrow">
+                  <span>A</span>
+                  <input
+                    id="cross"
+                    type="range"
+                    min="0"
+                    max="100"
+                    step="1"
+                    value={cross}
+                    aria-label="Crossfader"
+                    onChange={(e) => {
+                      const value = Number(e.target.value);
+                      setCross(value);
+                      mix.current.cross = value / 100;
+                      applyMix();
+                    }}
+                  />
+                  <span>B</span>
                 </div>
               </div>
-            ))}
-            <div className="cross">
-              <label htmlFor="cross">CROSS FADER</label>
-              <div className="crossrow">
-                <span>A</span>
-                <input
-                  id="cross"
-                  type="range"
-                  min="0"
-                  max="100"
-                  step="1"
-                  value={cross}
-                  aria-label="Crossfader"
-                  onChange={(e) => {
-                    const value = Number(e.target.value);
-                    setCross(value);
-                    mix.current.cross = value / 100;
-                    applyMix();
-                  }}
-                />
-                <span>B</span>
-              </div>
+              {gainKnob(1)}
             </div>
           </div>
           <div className="controls">
