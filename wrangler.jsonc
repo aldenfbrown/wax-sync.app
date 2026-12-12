@@ -1,13 +1,14 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "wax-sync-app",
-  "main": ".open-next/worker.js",
   "compatibility_date": "2026-12-07",
-  "compatibility_flags": ["nodejs_compat"],
-  "assets": {
-    "directory": "public",
-    "binding": "ASSETS"
+  "build": {
+    "command": "npx next build",
+    "watch_dir": ["app", "public"]
   },
-  "observability": { "enabled": true },
-  "previews": {}
+  "assets": {
+    "directory": "./out",
+    "not_found_handling": "404-page"
+  },
+  "observability": { "enabled": true }
 }
