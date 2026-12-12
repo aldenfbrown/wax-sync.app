@@ -720,7 +720,9 @@ export default function Home() {
               <div className="strip" key={slot}>
                 <div className="stripbody">
                   <div className="eqs">
-                    {["HI", "MID", "LOW"].map((name, band) => (
+                    {[2, 1, 0].map((band) => {
+                      const name = ["HI", "MID", "LOW"][band];
+                      return (
                       <label className={`eq ${band}`} key={name}>
                         {name}
                         <span className="knob">
@@ -759,7 +761,8 @@ export default function Home() {
                         </span>
                         <span className="eq-value">{eq[slot][band]}%</span>
                       </label>
-                    ))}
+                      );
+                    })}
                   </div>
                   <label className="chlevel">
                     GAIN
