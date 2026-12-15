@@ -1,0 +1,26 @@
+.nav {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  padding: 24px 0;
+  font-weight: bold;
+  letter-spacing: 1px;
+}
+
+.nav span {
+  color: var(--acid);
+}
+
+.nav small {
+  font: 11px/1.5 monospace;
+  letter-spacing: 1.5px;
+  margin-left: 12px;
+  color: #a7a99d;
+}
+
+@media (max-width: 700px) {
+  .nav small {
+    display: none;
+  }
+}

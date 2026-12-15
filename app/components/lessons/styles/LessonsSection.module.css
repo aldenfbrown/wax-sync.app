@@ -1,0 +1,39 @@
+.lessons article {
+  border-bottom: 1px solid var(--line);
+}
+
+.lesson {
+  background: none;
+  color: var(--paper);
+  display: grid;
+  grid-template-columns: 55px 1fr 30px;
+  text-align: left;
+  width: 100%;
+  padding: 22px 0;
+  align-items: center;
+  font-size: 21px;
+}
+
+.lesson span {
+  color: var(--acid);
+  font: 15px monospace;
+}
+
+.detail {
+  padding: 0 20px 24px 55px;
+}
+
+.detail label {
+  font-size: 13px;
+}
+
+@media (max-width: 700px) {
+  .lesson {
+    font-size: 17px;
+    grid-template-columns: 35px 1fr 20px;
+  }
+
+  .detail {
+    padding-left: 35px;
+  }
+}
