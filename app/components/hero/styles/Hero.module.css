@@ -1,0 +1,60 @@
+.hero {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 50px;
+  align-items: center;
+  padding: 90px 0;
+}
+
+.hero h1 {
+  font-size: clamp(54px, 8vw, 100px);
+}
+
+.hero em {
+  color: var(--acid);
+  font-family: Georgia, serif;
+  font-weight: 400;
+}
+
+.action {
+  margin-top: 16px;
+}
+
+.sleeve {
+  background: #c3c0a8;
+  aspect-ratio: 1;
+  position: relative;
+  display: grid;
+  place-items: center;
+  transform: rotate(-3deg);
+  border: 10px solid #e2ddc8;
+}
+
+.sleeveText {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: #e2ddc8;
+  color: #171914;
+  padding: 10px;
+  font: bold 15px monospace;
+}
+
+.sleeveText b {
+  float: right;
+  font-size: 30px;
+}
+
+@media (max-width: 700px) {
+  .hero {
+    grid-template-columns: 1fr;
+    padding: 55px 0;
+  }
+
+  .sleeve {
+    max-width: 340px;
+    margin: auto;
+    width: 100%;
+  }
+}
