@@ -799,7 +799,7 @@ export default function Home() {
               <div className="cross">
                 <label htmlFor="cross">CROSS FADER</label>
                 <div className="crossrow">
-                  <span>A</span>
+                  <span>DECK A</span>
                   <input
                     id="cross"
                     type="range"
@@ -815,7 +815,7 @@ export default function Home() {
                       applyMix();
                     }}
                   />
-                  <span>B</span>
+                  <span>DECK B</span>
                 </div>
               </div>
               {gainKnob(1)}
