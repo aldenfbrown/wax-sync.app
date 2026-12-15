@@ -1,0 +1,27 @@
+.routine {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+}
+
+.routine div {
+  border: 1px solid var(--line);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+}
+
+.routine b {
+  font-size: 40px;
+  color: var(--acid);
+}
+
+.routine small {
+  font-size: 11px;
+}
+
+@media (max-width: 700px) {
+  .routine {
+    grid-template-columns: 1fr 1fr;
+  }
+}
